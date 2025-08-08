@@ -1,0 +1,318 @@
+<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://code.jquery.com https://unpkg.com https://d3js.org https://threejs.org https://cdn.plot.ly https://stackpath.bootstrapcdn.com https://maps.googleapis.com https://cdn.tailwindcss.com https://ajax.googleapis.com https://kit.fontawesome.com https://cdn.datatables.net https://maxcdn.bootstrapcdn.com https://code.highcharts.com https://tako-static-assets-production.s3.amazonaws.com https://www.youtube.com https://fonts.googleapis.com https://fonts.gstatic.com https://pfst.cf2.poecdn.net https://puc.poecdn.net https://i.imgur.com https://wikimedia.org https://*.icons8.com https://*.giphy.com https://picsum.photos https://images.unsplash.com; frame-src 'self' https://www.youtube.com https://trytako.com; child-src 'self'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests; block-all-mixed-content;">
+  <meta charset="UTF-8">
+  <title>🌱 Plant Cell Quest: Label the Organelle!</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0fdf4;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 0.5rem;
+      color: #0f172a;
+    }
+
+    #instructions {
+      color: #334155;
+      margin-bottom: 1rem;
+      max-width: 700px;
+      text-align: center;
+      font-size: 1rem;
+    }
+
+    #reset {
+      padding: 8px 16px;
+      background: #10b981;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      margin: 10px 0;
+    }
+
+    #reset:hover {
+      background: #059669;
+    }
+
+    #feedback {
+      font-weight: bold;
+      min-height: 1.5rem;
+      margin: 10px 0;
+      color: #1e293b;
+      text-align: center;
+    }
+
+    #container {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+
+    #labels {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .label {
+      padding: 8px 12px;
+      background: #e0f2fe;
+      border: 1px solid #0284c7;
+      border-radius: 4px;
+      cursor: grab;
+      text-align: center;
+      user-select: none;
+    }
+
+    #canvas-wrapper {
+      position: relative;
+      max-width: 800px;
+      width: 100%;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid #ccc;
+    }
+
+    .drop-zone {
+      position: absolute;
+      width: 100px;
+      height: 40px;
+      transform: translate(-50%, -50%);
+      border: 2px dashed #94a3b8;
+      background-color: rgba(148, 163, 184, 0.1);
+      transition: all 0.2s ease-in-out;
+    }
+
+    .drop-zone.highlight {
+      border-color: #22c55e;
+      background-color: rgba(34, 197, 94, 0.15);
+    }
+
+    .drop-zone.correct {
+      border-color: #16a34a;
+      background-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .drop-zone.incorrect {
+      border-color: #dc2626;
+      background-color: rgba(220, 38, 38, 0.2);
+    }
+
+    .dropped-label {
+      position: absolute;
+      font-size: 12px;
+      background: #fef3c7;
+      padding: 2px 6px;
+      border-radius: 3px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      border: 1px solid #facc15;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🌱 Plant Cell Quest: Label the Organelle!</h1>
+  <div id="instructions">
+    Ready to explore the wonders of the plant cell? 🧬 <br>
+    Drag each organelle label to where it belongs! If you're not sure, don't worry—hints will help you grow your knowledge! 🌿
+  </div>
+
+  <button id="reset">🔄 Restart Adventure</button>
+
+  <div id="feedback"></div>
+
+  <div id="container">
+    <div id="labels"></div>
+
+    <div id="canvas-wrapper">
+      <canvas id="cell-canvas" width="1600" height="1200"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const organelles = [
+      "Nucleus", "Ribosomes", "Rough Endoplasmic Reticulum", "Cell Membrane",
+      "Cytosol", "Golgi Apparatus", "Cytoplasm", "Smooth Endoplasmic Reticulum",
+      "Mitochondrion", "Cytoskeleton", "Peroxisome", "Central Vacuole",
+      "Chloroplast", "Plasmodesmata", "Cell Wall"
+    ];
+
+    const dropZones = {
+      "Nucleus": [350, 425],
+      "Ribosomes": [528, 199],
+      "Rough Endoplasmic Reticulum": [235, 532],
+      "Cell Membrane": [690, 968],
+      "Cytosol": [1272, 410],
+      "Golgi Apparatus": [742, 227],
+      "Cytoplasm": [947, 223],
+      "Smooth Endoplasmic Reticulum": [249, 729],
+      "Mitochondrion": [1031, 950],
+      "Cytoskeleton": [478, 914],
+      "Peroxisome": [365, 853],
+      "Central Vacuole": [1179, 300],
+      "Chloroplast": [1177, 861],
+      "Plasmodesmata": [847, 1018],
+      "Cell Wall": [614, 896]
+    };
+
+    const hints = {
+      "Nucleus": "I'm the control center of the cell—home to DNA!",
+      "Ribosomes": "Tiny dots that build proteins—I'm everywhere!",
+      "Rough Endoplasmic Reticulum": "I have ribosomes on me—I'm rough and make proteins!",
+      "Cell Membrane": "I'm the flexible boundary guarding what comes in and goes out.",
+      "Cytosol": "I’m the jelly-like fluid where things float!",
+      "Golgi Apparatus": "I’m the packaging plant—modifying and shipping proteins.",
+      "Cytoplasm": "Everything inside the membrane, including cytosol and organelles!",
+      "Smooth Endoplasmic Reticulum": "No ribosomes here—I'm smooth and make lipids.",
+      "Mitochondrion": "I'm the powerhouse that gives the cell energy!",
+      "Cytoskeleton": "I give the cell its shape—like scaffolding!",
+      "Peroxisome": "I detoxify and break down fatty acids—small but mighty!",
+      "Central Vacuole": "I’m a big water tank that helps with structure!",
+      "Chloroplast": "I turn sunlight into food—photosynthesis happens here!",
+      "Plasmodesmata": "I’m a tiny channel that connects plant cells together!",
+      "Cell Wall": "I’m the tough outer layer that protects and supports!"
+    };
+
+    const feedback = document.getElementById("feedback");
+    const labelsContainer = document.getElementById("labels");
+    const canvas = document.getElementById("cell-canvas");
+    const wrapper = document.getElementById("canvas-wrapper");
+    const ctx = canvas.getContext("2d");
+    let draggedLabel = null;
+
+    const image = new Image();
+    image.src = "https://i.imgur.com/NiOVYq2.png";
+    image.onload = () => {
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    };
+
+    function scale() {
+      return canvas.clientWidth / canvas.width;
+    }
+
+    function updateDropZones() {
+      const s = scale();
+      document.querySelectorAll(".drop-zone").forEach(dz => {
+        const [x, y] = dropZones[dz.dataset.name];
+        dz.style.left = `${x * s}px`;
+        dz.style.top = `${y * s}px`;
+        dz.classList.remove("correct", "incorrect");
+      });
+    }
+
+    function shuffle(array) {
+      return array.sort(() => Math.random() - 0.5);
+    }
+
+    function createLabels() {
+      labelsContainer.innerHTML = "";
+      const shuffled = shuffle([...organelles]);
+      shuffled.forEach(name => {
+        const div = document.createElement("div");
+        div.className = "label";
+        div.textContent = name;
+        div.draggable = true;
+        div.dataset.organelle = name;
+        labelsContainer.appendChild(div);
+      });
+    }
+
+    function createDropZones() {
+      wrapper.querySelectorAll(".drop-zone").forEach(z => z.remove());
+      for (const [name, [x, y]] of Object.entries(dropZones)) {
+        const dz = document.createElement("div");
+        dz.className = "drop-zone";
+        dz.dataset.name = name;
+        wrapper.appendChild(dz);
+      }
+      updateDropZones();
+    }
+
+    function checkCompletion() {
+      if (document.querySelectorAll(".label").length === 0) {
+        feedback.innerHTML = "🌟 Fantastic! You've successfully labeled all the organelles! 🌿🎉<br>You're now a certified plant cell explorer!";
+      }
+    }
+
+    document.addEventListener("dragstart", e => {
+      if (e.target.classList.contains("label")) {
+        draggedLabel = e.target;
+        feedback.textContent = "";
+        document.querySelectorAll(".drop-zone").forEach(dz =>
+          dz.classList.remove("correct", "incorrect")
+        );
+      }
+    });
+
+    document.addEventListener("dragend", () => {
+      draggedLabel = null;
+    });
+
+    document.addEventListener("dragover", e => {
+      if (e.target.classList.contains("drop-zone")) {
+        e.preventDefault();
+        e.target.classList.add("highlight");
+      }
+    });
+
+    document.addEventListener("dragleave", e => {
+      if (e.target.classList.contains("drop-zone")) {
+        e.target.classList.remove("highlight");
+      }
+    });
+
+    document.addEventListener("drop", e => {
+      if (e.target.classList.contains("drop-zone")) {
+        e.preventDefault();
+        e.target.classList.remove("highlight");
+
+        const dropName = e.target.dataset.name;
+        const labelName = draggedLabel.dataset.organelle;
+
+        if (dropName === labelName) {
+          e.target.classList.add("correct");
+          const label = document.createElement("div");
+          label.className = "dropped-label";
+          label.textContent = labelName;
+          label.style.left = e.target.style.left;
+          label.style.top = e.target.style.top;
+          wrapper.appendChild(label);
+          draggedLabel.remove();
+          feedback.innerHTML = `✅ Great job! You placed <em>${labelName}</em> correctly!`;
+          checkCompletion();
+        } else {
+          e.target.classList.add("incorrect");
+          feedback.innerHTML = `❌ Oops! Not quite. Hint for <strong>${labelName}</strong>: <em>${hints[labelName]}</em>`;
+        }
+      }
+    });
+
+    document.getElementById("reset").addEventListener("click", () => {
+      createLabels();
+      createDropZones();
+      document.querySelectorAll(".dropped-label").forEach(lbl => lbl.remove());
+      feedback.textContent = "";
+    });
+
+    // Initialize
+    createLabels();
+    createDropZones();
+  </script>
+
+
+
+</body></html>
